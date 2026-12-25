@@ -10,7 +10,7 @@ function markdownUnder(dir) {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry)
     if (statSync(path).isDirectory()) {
-      // The blog drafts are build inputs: build.py copies img/ next to them only in its staging output.
+      // Blog drafts use build-time routes (guide/, deep/) alongside real image paths; images get their own check below.
       if (path.endsWith(join('docs', 'site', 'blog', '_src'))) continue
       out.push(...markdownUnder(path))
     } else if (entry.endsWith('.md')) out.push(path)
@@ -33,6 +33,23 @@ test('every relative link in the living Markdown points at a real file', () => {
       if (!pathPart) continue
       const full = resolve(dirname(file), decodeURIComponent(pathPart))
       if (!existsSync(full)) broken.push(`${relative(ROOT, file)} -> ${target}`)
+    }
+  }
+  assert.deepEqual(broken, [])
+})
+
+test('blog source images resolve to real files next to the blog output', () => {
+  const dir = join(ROOT, 'docs', 'site', 'blog', '_src', 'content')
+  assert.ok(existsSync(dir), 'the blog source directory exists')
+  const files = readdirSync(dir).filter(name => name.endsWith('.md'))
+  assert.ok(files.length > 0, 'the blog source contains drafts')
+  const broken = []
+  for (const name of files) {
+    const text = readFileSync(join(dir, name), 'utf8')
+    for (const match of text.matchAll(/!\[[^\]]*\]\(([^\s)]+)(?:\s+"[^"]*")?\)/g)) {
+      const target = match[1]
+      if (/^(?:[a-z]+:|\/\/)/i.test(target)) continue
+      if (!existsSync(resolve(dir, decodeURIComponent(target)))) broken.push(`${name} -> ${target}`)
     }
   }
   assert.deepEqual(broken, [])

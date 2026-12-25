@@ -26,7 +26,7 @@ The figure is the assistant's avatar: it sits in front of Personal assistant in 
 
 Start by telling it: "Remember: I like to read the conclusion first, then the details." It goes into About you with your own words, and every conversation knows it from then on.
 
-![On the left, telling Tacit to remember; on the right, the item in the memory page with the original words](img/u6-memory.jpg "Tell Tacit to remember something and it goes into About you, with your own words below it.")
+![On the left, telling Tacit to remember; on the right, the item in the memory page with the original words](../../img/u6-memory.jpg "Tell Tacit to remember something and it goes into About you, with your own words below it.")
 
 ## 3. What you can ask Tacit to do
 
@@ -54,13 +54,13 @@ It doesn't send messages in your name. Without a word from you it makes no decis
 2. In the project conversation, say one sentence that makes three things clear: what to do, where the context is, and what the standard is. For example: "Using the job description, write a second-round interview set, interview.md: 3 questions on motion and interaction detail, each with scoring points." You can say the same sentence to Tacit, and it hands your words to the project unchanged.
 3. The project assistant starts on whatever it can and asks about what you left unclear. Just answer.
 
-![The project conversation: one sentence opens a task, and after delivery it says the work is waiting for your acceptance](img/guide-project.jpg "The project conversation. One sentence opens a task; after delivery it tells you it is waiting for your acceptance.")
+![The project conversation: one sentence opens a task, and after delivery it says the work is waiting for your acceptance](../../img/guide-project.jpg "The project conversation. One sentence opens a task; after delivery it tells you it is waiting for your acceptance.")
 
 ## 5. See how far a task has got
 
 The tasks it opened are listed under project tasks on the right. Click one and the task details appear: background and your own words, what counts as done, outputs, files read, and progress. This is the context pack of that job.
 
-![Task details: background, your words, what counts as done 4/4, outputs, files read, progress](img/guide-task.jpg "Task details. The executor ticks off what counts as done itself.")
+![Task details: background, your words, what counts as done 4/4, outputs, files read, progress](../../img/guide-task.jpg "Task details. The executor ticks off what counts as done itself.")
 
 To switch the executor: task details, execution, execution mode. Switch between DeepSeek Harness, Claude Code and Codex; the model can be changed on its own too. To do it yourself, click take over, and hand back when you are done. Note: Claude Code and Codex run as executors without permission prompts and without a sandbox; they can read and write whatever your OS user can.
 
@@ -77,7 +77,7 @@ When a task is done it appears in the first lane of Waiting on you.
 
 One board, three lanes: waiting on you, in progress, done today. Tasks, Feishu messages waiting for your reply and reminders from Tacit are all cards. Click a task card to open the task; click a message card and a reply is drafted in the composer for you to edit and send.
 
-![Waiting on you: tasks and a Feishu reminder in the first lane, a task in progress in the second](img/guide-board.jpg "Waiting on you. Cards have no buttons: one click opens the task, or drafts the reply in the composer.")
+![Waiting on you: tasks and a Feishu reminder in the first lane, a task in progress in the second](../../img/guide-board.jpg "Waiting on you. Cards have no buttons: one click opens the task, or drafts the reply in the composer.")
 
 ## 8. Let context come in by itself
 
@@ -87,7 +87,7 @@ All of these are read-only and can be turned off at any time:
 - **Files on your computer**: assistant settings, computer files. Choose specific folders or all files, or pause it.
 - **Screen**: run the DSH-projects device program on a computer that has Screenpipe. It reads the text of the windows once a minute and sends text only; screenshots stay on the computer. Every 10 minutes the activity is organised into a timeline, filed under a project when it is clear which one.
 
-![The timeline: each activity with the apps used and the project it belongs to](img/timeline-apps.jpg "The timeline.")
+![The timeline: each activity with the apps used and the project it belongs to](../../img/timeline-apps.jpg "The timeline.")
 
 ## 9. Memory, models, and the night review
 

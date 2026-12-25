@@ -5,5 +5,5 @@ content/zh-deep.md, content/en-deep.md    2. the architecture: a technical write
 content/zh-guide.md, content/en-guide.md  3. the guide: how to work with Tacit, step by step
 build.py                                  turns the six files into index.html, deep/, guide/, en/... and style.css, and draws the diagrams
 
-To rebuild: copy the screenshots from ../img into ./img, run `python3 build.py` here, then copy public/ over docs/site/blog/.
+To rebuild: run `python3 build.py` here (it reads screenshots directly from ../img), then copy public/ over docs/site/blog/.
 No dependencies beyond Python 3.

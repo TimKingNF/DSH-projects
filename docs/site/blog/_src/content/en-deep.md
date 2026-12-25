@@ -97,7 +97,7 @@ Raw records are written to storage, not into the window. Every 10 minutes a wind
 
 {{fig:history|How the timeline is made: raw records are cut into 10-minute windows, organised by a small model, and checked against their sources by code.}}
 
-![The timeline: each activity with the apps used and the project it belongs to](img/timeline-apps.jpg "The timeline (demo data; the interface is in Chinese).")
+![The timeline: each activity with the apps used and the project it belongs to](../../img/timeline-apps.jpg "The timeline (demo data; the interface is in Chinese).")
 
 The timeline is read only by the personal assistant, and every entry can be checked against its source with a tool. When the personal assistant hands a job to a project, what goes across is the user's own words; the timeline and memory go along only as references with their sources.
 
@@ -111,7 +111,7 @@ Once several jobs run in parallel, a person's attention is the bottleneck. DSH-p
 
 Cards have no buttons. Clicking a task card opens the task; clicking a reminder card drafts a sentence in the composer, which the user edits and sends. Every action ends up as a sentence the user says, so it takes the same path as ordinary conversation and the user's own words are kept.
 
-![Waiting on you: task cards and a Feishu reminder card](img/board-feishu.jpg "Waiting on you (demo data).")
+![Waiting on you: task cards and a Feishu reminder card](../../img/board-feishu.jpg "Waiting on you (demo data).")
 
 ### 5.2 What counts as done
 
@@ -125,7 +125,7 @@ The personal assistant observes across tasks and doesn't work inside projects. A
 
 "About you" records only what the user said themselves: when the user explicitly asks it to remember something, or when, after a conversation goes quiet, the platform picks lasting preferences out of what the user typed. Each item carries the original words, and code checks that they really come from that message. What the user asks it to forget is not recorded again.
 
-![The chat on the left says "remember", the memory page on the right shows the item with the original words](img/u6-memory.jpg "An item in About you, with the original words below it.")
+![The chat on the left says "remember", the memory page on the right shows the item with the original words](../../img/u6-memory.jpg "An item in About you, with the original words below it.")
 
 An executor's working instructions don't need configuring by the user. When the user raises the same problem after delivery three times, it drafts new working instructions overnight. The draft changes only how the work is done and adds no permissions; in the morning the user chooses to adopt it, try it once, or keep the old version.
 

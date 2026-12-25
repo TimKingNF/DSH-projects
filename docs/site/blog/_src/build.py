@@ -5,6 +5,7 @@ import html, re, shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+IMG = ROOT.parent / "img"
 OUT = ROOT / "public"
 
 # ---------------------------------------------------------------- diagrams
@@ -178,7 +179,11 @@ def convert(md, lang, rel=""):
         elif first.startswith("!["):
             m = re.match(r'!\[([^\]]*)\]\(([^\s)]+)(?:\s+"([^"]*)")?\)', first)
             cap = f"<figcaption>{inline(m.group(3))}</figcaption>" if m.group(3) else ""
-            src = m.group(2) if "://" in m.group(2) else rel + m.group(2)
+            raw = m.group(2)
+            if "://" in raw: src = raw
+            else:
+                name = re.search(r"(?:^|/)img/([\w.-]+\.jpg)$", raw)
+                src = rel + ("img/" + name.group(1) if name else raw)
             out.append(f'<figure class="shot"><a href="{src}"><img src="{src}" alt="{html.escape(m.group(1), quote=True)}" loading="lazy"></a>{cap}</figure>')
         elif first.startswith("|"):
             rows = [[c.strip() for c in l.strip().strip("|").split("|")] for l in lines if not re.match(r"^\|\s*-", l)]
@@ -353,7 +358,7 @@ def main():
     (OUT / "img").mkdir(parents=True)
     used = {"rd2-hero.jpg"}   # the share image of the Chinese pages
     for src in (ROOT / "content").glob("*.md"): used |= set(re.findall(r"img/([\w.-]+\.jpg)", src.read_text(encoding="utf-8")))
-    for name in sorted(used): shutil.copy2(ROOT / "img" / name, OUT / "img" / name)   # only the images the pages use
+    for name in sorted(used): shutil.copy2(IMG / name, OUT / "img" / name)   # only the images the pages use
     (OUT / "style.css").write_text(CSS, encoding="utf-8")
     for lang, src, outdir, rel, sub in PAGES:
         title, dek, body, toc, kicker = convert((ROOT / "content" / src).read_text(encoding="utf-8"), lang, rel)
