@@ -20,9 +20,7 @@
   "files": [
     "lib",
     "computer",
-    "cordis.patch.yml",
-    "runtime-node.Dockerfile",
-    "README.md"
+    "cordis.patch.yml"
   ],
   "engines": {
     "dsh": ">=0.2.0 <0.3.0"

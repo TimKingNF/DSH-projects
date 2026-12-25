@@ -31,7 +31,7 @@ Left: a common multi-agent product, where context, Skills and runtime are bound 
 
 ## Getting started
 
-> npm's `preview.1` is still the previous interface. For the version in the pictures, use the "Install from source" lines.
+> npm's `@preview` tag currently resolves to `1.0.0-preview.3`; to follow this checkout, use the "Install from source" lines.
 
 You need DeepSeek Harness (`npm install -g @deepseek-ai/dsh`, tested on 0.2.1), Node 24 or later and an API key for your model. The interface is in Chinese for now.
 

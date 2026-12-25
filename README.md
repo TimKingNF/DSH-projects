@@ -31,7 +31,7 @@
 
 ## 上手
 
-> npm 上的 `preview.1` 还是上一版界面。想要图里这一版，用「想从源码装」那几行。
+> npm 的 `@preview` 当前是 `1.0.0-preview.3`；想跟当前源码，用「想从源码装」那几行。
 
 需要 DeepSeek Harness（`npm install -g @deepseek-ai/dsh`，在 0.2.1 上测过）、Node 24 以上和模型的 API key。
 
