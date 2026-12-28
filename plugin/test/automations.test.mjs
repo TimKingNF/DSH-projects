@@ -19,13 +19,18 @@ function setup(t) {
   const actions = new Actions(store, driver), project = store.get(actions.createProject({ name: '自动项目' }).projectId)
   const native = { creates: 0, loseResponse: false,
     catalog: async () => rows,
-    create: async (sessionId, request) => {
-      const record = { id: 'native-' + ++native.creates, sessionId, status: 'active', kind: 'after', scheduledAt: new Date(Date.now() + 5000).toISOString(), ...request }
+    create: async request => {
+      const record = { id: 'native-' + ++native.creates, status: 'active', kind: request.timing.kind, scheduledAt: new Date(Date.now() + 5000).toISOString(), ...request }
       rows.push(record);history.set(record.id, [])
       if (native.loseResponse) throw new Error('lost response')
       return record
     },
-    delete: async ({ id }) => { const index = rows.findIndex(r => r.id === id);if (index >= 0) rows.splice(index, 1);return { deleted: index >= 0 } },
+    edit: async ({ id, action }) => {
+      if (action !== 'delete') throw new Error('unexpected edit ' + action)
+      const index = rows.findIndex(r => r.id === id)
+      if (index < 0) return { id, code: 'schedule_not_found' }
+      rows.splice(index, 1);return { id, deleted: true }
+    },
     history: async ({ id }) => ({ records: history.get(id) ?? [] }),
   }
   const manager = new ProjectAutomations({ get() { return undefined } }, store, driver);manager.native = native
@@ -65,7 +70,7 @@ test('durable receipts route to the inbox once across replay; shared native batc
 test('pause and deletion remove only owned native tasks; resume starts a new generation', async t => {
   const e = setup(t), { automationId } = await e.create()
   const task = e.project.automations.get(automationId), old = task.nativeId
-  e.rows.push({ id: 'unrelated', sessionId: 'another-session', prompt: 'untouched', status: 'active' })
+  e.rows.push({ id: 'unrelated', target: { kind: 'session', sessionId: 'another-session' }, prompt: 'untouched', status: 'active' })
   await e.manager.pause({ projectId: e.project.id, automationId })
   assert.equal(task.status, 'paused');assert.equal(e.rows.some(r => r.id === old), false)
   await e.manager.resume({ projectId: e.project.id, automationId })
@@ -138,21 +143,21 @@ test('resuming a paused task respects the active-task limit as creation does', a
 })
 
 test('a failed delete intent cannot be resumed into a new live schedule', async t => {
-  const e = setup(t), { automationId } = await e.create(), remove = e.native.delete
-  e.native.delete = async () => { throw new Error('delete transport unavailable') }
+  const e = setup(t), { automationId } = await e.create(), remove = e.native.edit
+  e.native.edit = async () => { throw new Error('delete transport unavailable') }
   await assert.rejects(e.manager.pause({ projectId: e.project.id, automationId, deleted: true }))
   await assert.rejects(e.manager.resume({ projectId: e.project.id, automationId }), /删除/)
   assert.equal(e.native.creates, 1)
-  e.native.delete = remove;await e.manager.reconcile()
+  e.native.edit = remove;await e.manager.reconcile()
   assert.equal(e.project.automations.get(automationId).status, 'deleted');assert.equal(e.rows.length, 0)
 })
 
 test('resuming after a failed pause removes the old native task before arming another generation', async t => {
-  const e = setup(t), { automationId } = await e.create(), remove = e.native.delete
-  e.native.delete = async () => { throw new Error('pause transport unavailable') }
+  const e = setup(t), { automationId } = await e.create(), remove = e.native.edit
+  e.native.edit = async () => { throw new Error('pause transport unavailable') }
   await assert.rejects(e.manager.pause({ projectId: e.project.id, automationId }))
   const old = e.project.automations.get(automationId).nativeId
-  e.native.delete = remove;await e.manager.resume({ projectId: e.project.id, automationId })
+  e.native.edit = remove;await e.manager.resume({ projectId: e.project.id, automationId })
   assert.equal(e.rows.length, 1);assert.notEqual(e.rows[0].id, old)
   assert.equal(e.project.automations.get(automationId).status, 'active')
 })

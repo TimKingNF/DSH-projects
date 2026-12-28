@@ -14,9 +14,11 @@ export function normalizeRule(raw) {
   throw new Error('一次任务需 1 秒–30 天；重复任务最短 1 分钟；每天任务需要 HH:mm')
 }
 
-const selector = rule => rule.kind === 'after' ? { after_seconds: rule.seconds }
-  : rule.kind === 'every' ? { every_seconds: rule.minutes * 60 }
-    : { daily: { time: rule.time, time_zone: rule.timeZone } }
+// DSH 0.3 ScheduleService takes a typed timing object, a delivery target, and an edit/delete request.
+const timing = rule => rule.kind === 'after' ? { kind: 'after', after_seconds: rule.seconds }
+  : rule.kind === 'every' ? { kind: 'every', every_seconds: rule.minutes * 60 }
+    : { kind: 'daily', daily: { time: rule.time, time_zone: rule.timeZone } }
+const targetsSession = (row, sessionId) => row?.target?.kind === 'session' && row.target.sessionId === sessionId
 const marker = task => `MIRA_PROJECTS_TIMER:${task.id}:${task.epoch}\nTransport only. Project inbox delivery is handled by Mira Projects.`
 
 export class ProjectAutomations {
@@ -74,8 +76,10 @@ export class ProjectAutomations {
     this.requireNative()
     const sessionId = await this.courier(project)
     const rows = await this.native.catalog()
-    let record = rows.find(row => row.sessionId === sessionId && row.prompt === marker(task))
-    if (!record) record = await this.native.create(sessionId, { title: `项目定时 · ${task.title}`, prompt: marker(task), ...selector(task.rule) })
+    let record = rows.find(row => row.status === 'active' && targetsSession(row, sessionId) && row.prompt === marker(task))
+    if (!record) record = await this.native.create({
+      title: `项目定时 · ${task.title}`, prompt: marker(task), timing: timing(task.rule), target: { kind: 'session', sessionId },
+    })
     if (!record?.id) throw new Error('DSH 未返回有效定时任务')
     this.record(project, 'automation.bound', { automationId: task.id, nativeId: record.id, sessionId, schedule: record })
   }
@@ -109,8 +113,11 @@ export class ProjectAutomations {
   async stopNative(project, task) {
     this.requireNative()
     const rows = await this.native.catalog()
-    const owned = rows.filter(row => row.sessionId === project.courierSessionId && (row.id === task.nativeId || row.prompt === marker(task)))
-    for (const row of owned) await this.native.delete({ sessionId: row.sessionId, id: row.id })
+    const owned = rows.filter(row => targetsSession(row, project.courierSessionId) && (row.id === task.nativeId || row.prompt === marker(task)))
+    for (const row of owned) {
+      const result = await this.native.edit({ id: row.id, action: 'delete' })
+      if (result?.code && result.code !== 'schedule_not_found') throw new Error(`DSH 定时任务删除失败：${result.code}`)
+    }
     this.record(project, 'automation.stopped', { automationId: task.id, deleted: task.deleteWanted === true })
   }
 
@@ -143,7 +150,7 @@ export class ProjectAutomations {
     if (!row.lastDelivery) return
     const occurrenceId = `${row.id}|${row.lastDelivery.scheduledAt}`
     if (task.occurrences.has(occurrenceId)) return
-    const history = await this.native.history({ sessionId: row.sessionId, id: row.id, limit: 100 })
+    const history = await this.native.history({ id: row.id, limit: 100 })
     if (!Array.isArray(history.records)) throw new Error('DSH 投递回执暂不可读')
     const pending = history.records.filter(r => !task.occurrences.has(`${row.id}|${r.scheduledAt}`) && (!task.lastRun || Date.parse(r.scheduledAt) > Date.parse(task.lastRun.scheduledAt)))
     if (!pending.length) return
@@ -167,11 +174,11 @@ export class ProjectAutomations {
           try {
             if (!task.enabled) { await this.stopNative(project, task);continue }
             if (!task.nativeId) { await this.bind(project, task);rows = await this.native.catalog() }
-            const row = rows.find(r => r.id === task.nativeId && r.sessionId === project.courierSessionId)
+            const row = rows.find(r => r.id === task.nativeId && targetsSession(r, project.courierSessionId))
             if (!row) { this.record(project, 'automation.missing', { automationId: task.id });continue }
             if (task.status === 'error' || JSON.stringify(task.schedule) !== JSON.stringify(row)) this.record(project, 'automation.observed', { automationId: task.id, schedule: row })
             await this.receipts(project, task, row)
-            if (row.status === 'inactive') this.record(project, 'automation.completed', { automationId: task.id })
+            if (row.status === 'ended') this.record(project, 'automation.completed', { automationId: task.id })
           } catch (error) { if (!this.stopped) this.fail(project, task, error) }
         }
       }

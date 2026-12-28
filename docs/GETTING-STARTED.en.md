@@ -8,7 +8,7 @@ Ten minutes: install DSH-projects, make your own personal assistant, hand it a f
 
 | Required | Notes |
 | --- | --- |
-| DeepSeek Harness 0.2.x | DSH-projects is a plugin for it and uses its Web profile. If you don't have it: `npm install -g @deepseek-ai/dsh`. Tested on 0.2.1. |
+| DeepSeek Harness 0.3.0-rc.5 or 0.4.0-rc.1 | DSH-projects is a plugin for it and uses its Web profile. If you don't have it: `npm install -g @deepseek-ai/dsh`. Tested on 0.3.0-rc.5 and 0.4.0-rc.1. |
 | Node 24 or later | Runs the plugin and the unit tests. |
 
 Optional:

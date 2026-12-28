@@ -58,7 +58,8 @@ export class Driver {
     this.children = new Map()
     /** session id → { provider, model } the session last sent a request with */
     this.models = new Map()
-    this.installModelSelection = text.installModelSelection
+    /** sessionId + selection key for model switches the plugin records itself (not owner menu picks). */
+    this.programmaticSelections = new Set()
     this.handoffMs = text.handoffMs ?? HANDOFF_MS
     /** Replacement sessions made by opening the project conversation; their first wake still carries the continuity notice. */
     this.pendingContinuity = new Set()
@@ -180,25 +181,9 @@ export class Driver {
     if (binding.key.startsWith('w:')) this.retitleTask(agent, project, project.threads.get(binding.key.slice(2)))
     else this.retitleMember(agent, project, member)
     if (member?.active === false) throw new Error('这位成员已移出项目')
-    if (member?.modelSelection && !this.installModelSelection) throw new Error('成员模型选择服务尚未就绪')
-    if (this.installModelSelection) {
-      // Outermost waterfalls override DSH's ordinary session default without changing the global default.
-      // DSH reads `current` before every step, so a member's model change reaches a running session on its next step
-      // (DSH notes the switch in the session); no model configured leaves the session on its own model.
-      const driver = this, { projectId, key } = binding
-      const selection = {
-        assembled: undefined,
-        get current() {
-          const now = driver.store.projects.get(projectId)
-          // A task's own pick wins over its member's.
-          const own = key.startsWith('w:') ? now?.threads.get(key.slice(2))?.modelSelection : undefined
-          const configured = own ?? now?.members.find(m => m.id === driver.assigneeOf(now, key))?.modelSelection
-          // The reasoning level goes along: the override drops the conversation's own level, so it must carry the configured one.
-          return configured ? { provider: configured.provider, model: configured.model, ...(typeof configured.reasoningEffort === 'string' && configured.reasoningEffort ? { reasoningEffort: configured.reasoningEffort } : {}) } : undefined
-        },
-      }
-      this.installModelSelection({ on: (event, listener, options) => agent.ctx.on(event, listener, { ...options, prepend: true }) }, selection)
-    }
+    // DSH 0.3 fixes an Agent's model choice before prompt assembly and owns it on `agent.model`. Apply the project's
+    // configured choice (member default, task override) to the session now, and again when configuration changes.
+    this.syncModelSelectionToAgent(agent)
     this.watchModel(agent)
     this.text.toolPolicy?.(agent)
     try {
@@ -223,6 +208,53 @@ export class Driver {
   // ---------------------------------------------------------------- models
 
   /**
+   * The selection the project configuration asks this Agent to run on: a task's own pick wins over its member's.
+   * Returns null when neither names a model. `fallback` selects DSH's current default for explicit resets.
+   */
+  configuredSelection(project, key, fallback = false) {
+    if (project === undefined) return null
+    const own = key.startsWith('w:') ? project.threads.get(key.slice(2))?.modelSelection : undefined
+    const configured = own ?? project.members.find(m => m.id === this.assigneeOf(project, key))?.modelSelection
+    const picked = configured ?? (fallback ? this.defaultModel() : null)
+    if (!picked || typeof picked.provider !== 'string' || typeof picked.model !== 'string' || !picked.provider || !picked.model) return null
+    return { provider: picked.provider, model: picked.model, ...(typeof picked.reasoningEffort === 'string' && picked.reasoningEffort ? { reasoningEffort: picked.reasoningEffort } : {}) }
+  }
+
+  /** Apply the configured model to one live Agent through DSH 0.3's `agent.model.select`, without echoing as an owner pick. */
+  selectModel(agent, selection) {
+    if (!agent?.model || typeof agent.model.select !== 'function') return false
+    const current = typeof agent.model.current === 'function' ? agent.model.current() : undefined
+    const same = current && current.provider === selection.provider && current.model === selection.model && (current.reasoningEffort ?? null) === (selection.reasoningEffort ?? null)
+    if (same) return false
+    const token = agent.id + '\0' + JSON.stringify(selection)
+    this.programmaticSelections.add(token)
+    try { agent.model.select(selection) }
+    catch (error) { this.ctx.logger.warn(`mira-projects: could not select the configured model for ${agent.id}`, error); return false }
+    finally { this.programmaticSelections.delete(token) }
+    return true
+  }
+
+  /** Apply a configured project model to one already-bound Agent (used on resume/creation). */
+  syncModelSelectionToAgent(agent, fallback = false) {
+    const binding = this.store.bySession(agent?.id)
+    if (binding === undefined) return false
+    const project = this.store.get(binding.projectId)
+    const selection = this.configuredSelection(project, binding.key, fallback)
+    return selection ? this.selectModel(agent, selection) : false
+  }
+
+  /** Apply a changed task or member model to the live sessions under one project on their next step. */
+  syncConfiguredModels(projectId, key) {
+    const project = this.store.get(projectId)
+    if (project === undefined) return
+    for (const [bindingKey, binding] of project.sessions) {
+      if (key !== undefined && bindingKey !== key) continue
+      const agent = this.ctx.agents.get(binding.sessionId)
+      if (agent !== undefined) this.syncModelSelectionToAgent(agent, true)
+    }
+  }
+
+  /**
    * Owner 2026-12-01: a model picked in a conversation's own model menu (DSH writes it into the conversation as
    * model/selection, and only for such a pick) becomes that task's model, or that assistant's. The configured model
    * overrides the conversation's own pick on every request, so without this the menu showed the new model while the
@@ -230,6 +262,7 @@ export class Driver {
    */
   adoptSessionPick(sessionId, pick) {
     if (!pick || typeof pick.provider !== 'string' || typeof pick.model !== 'string' || !pick.provider || !pick.model) return false
+    if (this.programmaticSelections.has(sessionId + '\0' + JSON.stringify({ provider: pick.provider, model: pick.model, ...(typeof pick.reasoningEffort === 'string' && pick.reasoningEffort ? { reasoningEffort: pick.reasoningEffort } : {}) }))) return false
     const binding = this.store.bySession(sessionId)
     const project = binding === undefined ? undefined : this.store.get(binding.projectId)
     if (project === undefined) return false
@@ -297,8 +330,11 @@ export class Driver {
   }
 
   async modelCatalog() {
-    if (!this.controller?.modelCatalog) throw new Error('DSH 模型列表尚未就绪')
-    return this.controller.modelCatalog()
+    // DSH 0.3 moved the model catalog from SessionController to the `modelController` service (namespace `models`).
+    const models = this.ctx?.get?.('modelController')
+    if (typeof models?.catalog === 'function') return models.catalog()
+    if (typeof this.controller?.modelCatalog === 'function') return this.controller.modelCatalog()
+    throw new Error('DSH 模型列表尚未就绪')
   }
 
   /** A member's model: the newest of its sessions that has one, else the default. */
@@ -638,7 +674,7 @@ export class Driver {
   /** Refresh child lists for the given session ids when the cache is stale; never throws. */
   async refreshChildren(sessionIds, visited = new Set()) {
     const runtime = this.ctx.get('subagents')
-    if (runtime === undefined || typeof runtime.listChildren !== 'function') return
+    if (runtime === undefined || typeof runtime.listDescendants !== 'function') return
     const now = Date.now()
     await Promise.all([...new Set(sessionIds.filter(Boolean))].map(async (sessionId) => {
       if (visited.has(sessionId)) return
@@ -651,16 +687,30 @@ export class Driver {
       const entry = { at: now, rows: cached?.rows ?? [], pending: true }
       this.children.set(sessionId, entry)
       try {
-        const rows = await runtime.listChildren(sessionId)
-        entry.rows = rows.map((row) => {
+        // DSH 0.3 lists reachable descendants once per root (`listDescendants`); `listChildren` was removed.
+        // Group the flat rows back into the per-parent cache this snapshot reads synchronously.
+        const descendants = await runtime.listDescendants(sessionId)
+        const grouped = new Map()
+        for (const row of Array.isArray(descendants) ? descendants : []) {
+          if (row?.kind !== 'child' || !row.id || !row.parentId) continue
           const live = this.ctx.agents.get(row.id)
-          return {
+          const child = {
             id: row.id, label: row.label ?? '', mode: row.mode ?? 'unknown', createdAt: row.createdAt ?? null,
-            running: live !== undefined && live.status !== 'idle',
+            running: live !== undefined ? live.status !== 'idle' : row.activity === 'running',
             status: live?.status ?? 'not_loaded',
           }
-        })
-        if (JSON.stringify(entry.rows) !== JSON.stringify(cached?.rows ?? [])) this.store.touch()
+          const list = grouped.get(row.parentId)
+          if (list) list.push(child); else grouped.set(row.parentId, [child])
+        }
+        // Every returned child id gets a cache slot too, so the recursive refresh below stays inside the TTL.
+        const parents = new Set([sessionId, ...grouped.keys(), ...(Array.isArray(descendants) ? descendants.filter(r => r?.kind === 'child' && r.id).map(r => r.id) : [])])
+        for (const parentId of parents) {
+          const previousRows = this.children.get(parentId)?.rows ?? []
+          const rows = grouped.get(parentId) ?? []
+          if (parentId === sessionId) { entry.rows = rows; entry.at = now; entry.pending = false }
+          else this.children.set(parentId, { at: now, rows, pending: false })
+          if (JSON.stringify(rows) !== JSON.stringify(previousRows)) this.store.touch()
+        }
       } catch (error) {
         // A session without a catalog is normal; keep what we had.
         if (!/catalog|not found|unavailable/i.test(String(error?.message ?? error))) {

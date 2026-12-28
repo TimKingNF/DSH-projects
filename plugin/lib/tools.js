@@ -597,8 +597,9 @@ export function createTools({ defineTool, store, driver, actions, files, devices
  * @param {{ name: string, visible: (input: { agent: any }) => boolean }[]} tools - every plugin tool and who may see it.
  */
 export function maskPluginTools(agent, tools) {
-  const offered = new Set(agent.ctx.tools.schemas().map(t => t.name))
-  const denied = tools.filter(t => offered.has(t.name) && !t.visible({ agent })).map(t => t.name)
+  // DSH 0.3 removed tools.schemas(); restrict({ deny }) accepts names even before they are offered, so the plugin's
+  // own roster is enough to hide other roles' tools without reading the selected root registry (which may be PTC).
+  const denied = tools.filter(t => !t.visible({ agent })).map(t => t.name)
   if (denied.length) agent.ctx.tools.restrict({ deny: denied })
 }
 

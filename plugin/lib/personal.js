@@ -442,6 +442,8 @@ export class PersonalMira {
     if (current?.provider === selection?.provider && current?.model === selection?.model) return { ok: true, unchanged: true, text: `${who}已经配置为 ${label}` }
     ;(projectId ? this.projects : this.hubStore).append(project.id, { type: 'member.model', memberId: member.id, modelSelection: selection,
       by: messageId !== undefined ? { kind: 'assistant', id: MIRA } : { kind: 'human', id: 'owner' }, ...(messageId !== undefined ? { sourceMessageId: messageId } : {}) })
+    // DSH 0.3 keeps the selected model on each live Agent; push a changed member default to its already-running sessions.
+    ;(projectId ? this.projectActions.driver : this.driver).syncConfiguredModels?.(project.id)
     if (messageId === undefined) return { ok: true, memberId: member.id, modelSelection: selection }
     return { ...this.recordAction({ kind: 'model', text: projectId ? `把${who}换成了 ${label}` : `把我自己的模型换成了 ${label}`, sub: '下一步起生效，不换会话；正在跑的这一步会先跑完', projectId: projectId ?? null, messageId }),
       effect: `${who}已开着的会话（包括进行中的任务）下一步就用 ${label}，不需要新任务或新会话；正在跑的这一步先跑完。` }
@@ -506,7 +508,7 @@ function listed(projects) {
  * DSH's own tools personal Mira may use besides hers: look things up on the web and arrange her own later turns.
  * Commands and file writes stay with project executors, since she reads untrusted Feishu and screen text.
  */
-export const PERSONAL_NATIVE_TOOLS = ['web_search', 'web_fetch', 'schedule_list', 'schedule_create', 'schedule_update', 'schedule_delete']
+export const PERSONAL_NATIVE_TOOLS = ['web_search', 'web_fetch', 'schedule_list', 'schedule_view', 'schedule_create', 'schedule_edit']
 
 /** True when `filePath` is an absolute path to an existing file inside `root`, after resolving `..` and symlinks. */
 function insideRoot(filePath, root) {
@@ -524,8 +526,10 @@ function insideRoot(filePath, root) {
  */
 export function restrictPersonalAgent(agent, hubTools, attachmentRoot) {
   const allowed = new Set([...hubTools, ...PERSONAL_NATIVE_TOOLS, ...(attachmentRoot ? ['read'] : [])])
-  agent.ctx.tools.presentAs('native')
-  const denied = agent.ctx.tools.schemas().map(t => t.name).filter(name => !allowed.has(name))
+  // DSH 0.3: the Web profile selects the native tool root by default; list the visible inherited tools and hide
+  // everything outside this assistant's allow-list. `run_code` is reserved and must never be named in restrict().
+  const offered = agent.ctx.tools.getAll().map(t => t.name).filter(name => name !== 'run_code')
+  const denied = offered.filter(name => !allowed.has(name))
   if (denied.length) agent.ctx.tools.restrict({ deny: denied })
   agent.ctx.tools.guard(exec => {
     if (!allowed.has(exec.name)) return '个人助理不直接跑命令或改文件；要动手的事用 hub_task_open 交给项目，或由用户操作'

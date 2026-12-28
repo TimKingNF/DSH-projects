@@ -409,7 +409,13 @@ test('Mira sees only her tools, workers never see memory tools, and the morning 
 
 test('sub-agent rows come from the subagents service and land on the thread card', async () => {
   const listed = []
-  const runtime = { async listChildren(parent) { listed.push(parent); return parent.startsWith('child-') ? [] : [{ id: 'child-1', mode: 'continuable', label: '查文档', createdAt: 1 }, { id: 'child-2', mode: 'one-shot' }] } }
+  const runtime = { async listDescendants(root) {
+    listed.push(root)
+    return root.startsWith('child-') ? [] : [
+      { kind: 'child', id: 'child-1', parentId: root, depth: 1, mode: 'continuable', label: '查文档', createdAt: 1, activity: 'inactive' },
+      { kind: 'child', id: 'child-2', parentId: root, depth: 1, mode: 'one-shot', createdAt: 2, activity: 'inactive' },
+    ]
+  } }
   const env = setup(async (agent) => {
     const { key } = env.store.bySession(agent.id)
     const inbox = await env.call(agent, 'inbox_read')
@@ -425,12 +431,12 @@ test('sub-agent rows come from the subagents service and land on the thread card
   const sessionId = project.sessions.get(workerKey(thread.id)).sessionId
   env.agents.get('child-1') // not a live agent → not running
   await env.driver.refreshChildren([sessionId])
-  assert.deepEqual(listed, [sessionId, 'child-1', 'child-2'])
+  assert.deepEqual(listed, [sessionId], 'DSH 0.3 listDescendants returns the whole reachable tree in one call')
   const snap = snapshot(env.store, env.driver, projectId)
   assert.deepEqual(snap.project.threads[0].children.map(c => [c.id, c.mode, c.label, c.running]), [['child-1', 'continuable', '查文档', false], ['child-2', 'one-shot', '', false]])
   // Cached: a second refresh inside the TTL does not call the service again.
   await env.driver.refreshChildren([sessionId])
-  assert.equal(listed.length, 3)
+  assert.equal(listed.length, 1)
   assert.deepEqual(env.warnings, [])
 })
 

@@ -62,20 +62,22 @@ test('a task session runs on the task\'s own pick, ahead of its member\'s model;
   const f = fixture(t), first = f.open('写简介'), second = f.open('改标题')
   const executor = f.project.threads.get(first).assignee
   f.store.append(f.projectId, { type: 'member.model', memberId: executor, modelSelection: { provider: 'ds', model: 'pro' } })
-  const selections = {}
-  const driver = new Driver({ logger: { warn() {} } }, f.store, c => c, { installModelSelection: (ctx, value) => { selections[ctx.id] = value } })
+  const selections = {}, agents = new Map()
+  const driver = new Driver({ logger: { warn() {} }, agents }, f.store, c => c)
+  f.actions.driver.syncConfiguredModels = (projectId, key) => driver.syncConfiguredModels(projectId, key)
   for (const [threadId, sessionId] of [[first, 's-1'], [second, 's-2']]) {
     f.store.append(f.projectId, { type: 'session.bound', key: workerKey(threadId), sessionId, assignee: executor })
-    const agent = { id: sessionId, ctx: { on: () => () => {}, systemPrompt: { section() {} } }, session: { requestHeader: () => undefined } }
-    driver.installModelSelection = (_ctx, value) => { selections[sessionId] = value }
+    const agent = { id: sessionId, ctx: { on: () => () => {}, systemPrompt: { section() {} } }, session: { requestHeader: () => undefined },
+      model: { current: () => selections[sessionId], select: value => { selections[sessionId] = value } } }
+    agents.set(sessionId, agent)
     driver.registerScoped(agent)
   }
-  assert.deepEqual(selections['s-1'].current, { provider: 'ds', model: 'pro' })
+  assert.deepEqual(selections['s-1'], { provider: 'ds', model: 'pro' })
   await f.actions.setTaskModel({ projectId: f.projectId, threadId: first, provider: 'anthropic', model: 'claude-opus-5-5' })
-  assert.deepEqual(selections['s-1'].current, { provider: 'anthropic', model: 'claude-opus-5-5' })
-  assert.deepEqual(selections['s-2'].current, { provider: 'ds', model: 'pro' })
+  assert.deepEqual(selections['s-1'], { provider: 'anthropic', model: 'claude-opus-5-5' })
+  assert.deepEqual(selections['s-2'], { provider: 'ds', model: 'pro' })
   await f.actions.setTaskModel({ projectId: f.projectId, threadId: first, model: 'default' })
-  assert.deepEqual(selections['s-1'].current, { provider: 'ds', model: 'pro' })
+  assert.deepEqual(selections['s-1'], { provider: 'ds', model: 'pro' })
 })
 
 let client
@@ -182,4 +184,21 @@ test('a wake brought by words typed straight into the session is recognised, so 
   assert.equal(client.typedInSession(list, 130e3, 'gone'), false, 'an id that is gone is not assumed to be on screen')
   assert.equal(client.typedInSession(list, 70e3), true, 'without ids: a typed message within ten minutes before')
   assert.equal(client.typedInSession(list, 60e3 + 11 * 60e3), false)
+})
+
+test('the model list comes from DSH 0.3 modelController first and falls back to the older sessionController', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'mira-model-catalog-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const store = new ProjectStore(root, { warn() {} })
+  const legacyCatalog = { default: null, groups: [{ id: 'legacy', name: 'Legacy', models: [{ id: 'old', name: 'Old' }] }] }
+  const legacy = { modelCatalog: () => legacyCatalog }
+  const modern = { catalog: () => CATALOG }
+  const driver = new Driver({ get: name => name === 'modelController' ? modern : undefined }, store, c => c)
+  driver.controller = legacy
+  assert.equal(await driver.modelCatalog(), CATALOG)
+  const withoutModern = new Driver({ get: () => undefined }, store, c => c)
+  withoutModern.controller = legacy
+  assert.equal(await withoutModern.modelCatalog(), legacyCatalog)
+  const neither = new Driver({ get: () => undefined }, store, c => c)
+  await assert.rejects(neither.modelCatalog(), /模型列表尚未就绪/)
 })

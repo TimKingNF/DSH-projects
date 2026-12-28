@@ -19,7 +19,6 @@ import { HandsProcess } from '../computer/hands.mjs'
 import { baseFor } from '../computer/paths.mjs'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createUserMessage, BlockAssembler } from '@deepseek-ai/dsh-llm'
-import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { COORDINATOR, MIRA, ProjectStore } from './store.js'
 import { Driver, defaultFolder } from './driver.js'
 import { Actions, finalText, toolPaths } from './actions.js'
@@ -58,6 +57,7 @@ import { Shots } from './shots.js'
 import { BoardDigest } from './board-digest.js'
 import { ThreadProgress } from './thread-progress.js'
 import { ExternalRuntime } from './external-runtime.js'
+import { sideCallStreamOptions } from './side-call.js'
 
 export const name = 'mira-projects'
 export const inject = ['tools', 'agents', 'sessions', 'connection', 'systemPrompt']
@@ -78,7 +78,7 @@ export function apply(ctx, config = {}) {
   // Every plugin tool and who may see it. DSH's tools.register has no visibility option, so a project Session masks the
   // ones that are not its role's when it is set up (Mira's Session keeps her own allow-list).
   const pluginTools = []
-  const driver = new Driver(ctx, store, makeMessage, { installModelSelection, liveContext: (_project, key) => key === COORDINATOR || key.startsWith('w:') ? driver.computers?.hereText?.(key === COORDINATOR ? 'coordinator' : 'executor') ?? '' : '', toolPolicy: agent => {
+  const driver = new Driver(ctx, store, makeMessage, { liveContext: (_project, key) => key === COORDINATOR || key.startsWith('w:') ? driver.computers?.hereText?.(key === COORDINATOR ? 'coordinator' : 'executor') ?? '' : '', toolPolicy: agent => {
     try { maskPluginTools(agent, pluginTools) } catch (error) { ctx.logger.warn(`mira-projects: could not hide other roles' tools from ${agent.id}`, error) }
   } })
   const blobs = new FileBlobs(join(root, '_files'), { quotaBytes: config.fileQuotaBytes })
@@ -120,7 +120,6 @@ export function apply(ctx, config = {}) {
     const hubDriver = new Driver(ctx, hubStore, makeMessage, {
       // The personal assistant can be given its own model (hub_set_model, the 助理与模型 page) like any project assistant;
       // without this, a Session of an assistant with a model set cannot start (found 2026-11-18).
-      installModelSelection,
       rolePrompt: project => hubRolePrompt(project),
       liveContext: (hubProject, key) => [hubLiveContext(hubProject, key), hub?.computers?.hereText?.('assistant')].filter(Boolean).join('\n\n'),
       wakeText: hubWakeText,
@@ -194,7 +193,7 @@ export function apply(ctx, config = {}) {
         (controls, model) => { const effort = model.reasoning?.efforts?.[0]?.id;return effort === undefined ? controls : { ...controls, reasoningEffort: effort } })
       const assembler = new BlockAssembler()
       const messages = [createUserMessage({ content: [{ type: 'text', text: input }], source: { kind } })]
-      for await (const chunk of call.stream({ ...call.config, messages, system, signal })) assembler.push(chunk)
+      for await (const chunk of call.stream(sideCallStreamOptions(call, { kind, messages, system, signal }))) assembler.push(chunk)
       if (['error', 'aborted'].includes(assembler.finish?.kind)) throw new Error(assembler.finish.failure?.message || '模型调用失败')
       return assembler.blocks().filter(b => b.type === 'text').map(b => b.text).join('')
     }

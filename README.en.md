@@ -33,7 +33,7 @@ Left: a common multi-agent product, where context, Skills and runtime are bound 
 
 > npm's `@preview` tag currently resolves to `1.0.0-preview.3`; to follow this checkout, use the "Install from source" lines.
 
-You need DeepSeek Harness (`npm install -g @deepseek-ai/dsh`, tested on 0.2.1), Node 24 or later and an API key for your model. The interface is in Chinese for now.
+You need DeepSeek Harness (`npm install -g @deepseek-ai/dsh`, tested on 0.3.0-rc.5 and 0.4.0-rc.1), Node 24 or later and an API key for your model. The interface is in Chinese for now.
 
 ```sh
 dsh plugin --profile web add deepseek-harness-projects-plugin@preview

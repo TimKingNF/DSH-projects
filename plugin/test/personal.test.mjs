@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { ProjectStore } from '../lib/store.js'
+import { ProjectStore, MIRA } from '../lib/store.js'
 import { Actions } from '../lib/actions.js'
-import { ensureHub, HubActions, hubWakeText, renderHubItem } from '../lib/hub.js'
+import { ensureHub, HubActions, hubWakeText, renderHubItem, HUB_ID } from '../lib/hub.js'
 import { PersonalMira, restrictPersonalAgent } from '../lib/personal.js'
+import { Driver } from '../lib/driver.js'
 import { renderItem } from '../lib/protocol.js'
 import { ownerWords } from '../lib/auto-memory.js'
 
@@ -121,11 +122,10 @@ test('handoff context remains outside principal text and follows a cited task wi
 })
 
 test('personal agent tool policy denies native writes and future unlisted tools', () => {
-  let guard, policy, mode
-  const tools = { schemas: () => [{ name: 'hub_search' }, { name: 'bash' }, { name: 'write' }, { name: 'post_message' }],
-    presentAs: value => { mode = value }, restrict: value => { policy = value }, guard: fn => { guard = fn } }
+  let guard, policy
+  const tools = { getAll: () => ['hub_search', 'bash', 'write', 'post_message'].map(name => ({ name })),
+    restrict: value => { policy = value }, guard: fn => { guard = fn } }
   restrictPersonalAgent({ ctx: { tools } }, new Set(['hub_search', 'hub_reply']))
-  assert.equal(mode, 'native')
   assert.deepEqual(policy.deny, ['bash', 'write', 'post_message'])
   assert.equal(guard({ name: 'hub_search' }), undefined)
   assert.match(guard({ name: 'future_email_send' }), /用户操作/)
@@ -133,12 +133,13 @@ test('personal agent tool policy denies native writes and future unlisted tools'
 
 test('personal agent may search the web and schedule her own turns, but still not run commands', () => {
   let guard, policy
-  const tools = { schemas: () => [{ name: 'hub_search' }, { name: 'web_search' }, { name: 'web_fetch' }, { name: 'schedule_create' }, { name: 'bash' }, { name: 'write' }],
-    presentAs: () => {}, restrict: value => { policy = value }, guard: fn => { guard = fn } }
+  const tools = { getAll: () => ['hub_search', 'web_search', 'web_fetch', 'schedule_list', 'schedule_view', 'schedule_create', 'schedule_edit', 'schedule_update', 'schedule_delete', 'bash', 'write'].map(name => ({ name })),
+    restrict: value => { policy = value }, guard: fn => { guard = fn } }
   restrictPersonalAgent({ ctx: { tools } }, new Set(['hub_search']))
-  assert.deepEqual(policy.deny, ['bash', 'write'])
-  for (const name of ['web_search', 'web_fetch', 'schedule_create']) assert.equal(guard({ name }), undefined)
+  assert.deepEqual(policy.deny, ['schedule_update', 'schedule_delete', 'bash', 'write'])
+  for (const name of ['web_search', 'web_fetch', 'schedule_list', 'schedule_view', 'schedule_create', 'schedule_edit']) assert.equal(guard({ name }), undefined)
   assert.match(guard({ name: 'bash' }), /hub_task_open/)
+  assert.match(guard({ name: 'schedule_delete' }), /hub_task_open/)
 })
 
 test('personal agent may read files the owner attached and no other file', t => {
@@ -150,8 +151,8 @@ test('personal agent may read files the owner attached and no other file', t => 
   writeFileSync(join(root, 'secrets.env'), 'KEY=x')
   symlinkSync(join(root, 'secrets.env'), join(attachments, 'v1/files/link.md'))
   let guard, policy
-  const tools = { schemas: () => [{ name: 'hub_search' }, { name: 'read' }, { name: 'write' }, { name: 'bash' }],
-    presentAs: () => {}, restrict: value => { policy = value }, guard: fn => { guard = fn } }
+  const tools = { getAll: () => ['hub_search', 'read', 'write', 'bash'].map(name => ({ name })),
+    restrict: value => { policy = value }, guard: fn => { guard = fn } }
   restrictPersonalAgent({ ctx: { tools } }, new Set(['hub_search']), attachments)
   assert.deepEqual(policy.deny, ['write', 'bash'])
   assert.equal(guard({ name: 'read', arguments: { file_path: file } }), undefined)
@@ -251,4 +252,25 @@ test('words typed in the assistant\'s own session are answered once: a later wak
   f.personal.reply({ text: '做了两件事。', replyTo: posted.messageId }, 'session-1')
   f.personal.reply({ text: '补充：第二件还在等你验收。', replyTo: posted.messageId }, 'session-1')
   assert.equal(f.hubStore.get('hub').events.filter(e => e.type === 'message.posted' && e.replyTo === posted.messageId).length, 2)
+})
+
+
+test('a personal assistant Session is bound in the hub log before its Agent is created, so hub tools can resolve it', async t => {
+  const f = setup(t), agents = new Map()
+  let boundAtCreation
+  const driver = new Driver({ logger: { warn() {} }, agents, get: () => undefined }, f.hubStore, content => content)
+  driver.controller = {
+    async create(request) {
+      // Issue #5: hub tools look up bySession(exec.agent.id); the binding must already exist on agent/created.
+      boundAtCreation = f.hubStore.bySession(request.sessionId)
+      const agent = { id: request.sessionId, session: { id: request.sessionId, requestHeader: () => undefined },
+        ctx: { on: () => () => {}, systemPrompt: { section() {} } }, model: { current: () => undefined, select() {} } }
+      agents.set(agent.id, agent)
+      return { sessionId: request.sessionId }
+    },
+    async resolveAgent(id) { return { agent: agents.get(id) } },
+  }
+  const { agent } = await driver.ensureAgent(f.hubStore.get(HUB_ID), MIRA)
+  assert.deepEqual(boundAtCreation, { projectId: HUB_ID, key: MIRA })
+  assert.equal(f.hubStore.bySession(agent.id)?.key, MIRA)
 })

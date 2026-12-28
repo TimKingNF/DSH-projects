@@ -5,10 +5,10 @@ import { RuntimeError } from './postgres.js'
 import { DeviceSocketServer } from './device-socket.js'
 
 export class NodeControlServer {
-  constructor(nodes, { key, cert, modelURL, modelKey, model, devices, WebSocketServer }) {
+  constructor(nodes, { key, cert, modelURL, modelKey, model, modelProvider, devices, WebSocketServer }) {
     this.devices=devices;this.WebSocketServer=WebSocketServer
     this.nodes = nodes;this.tls = { key, cert, minVersion: 'TLSv1.3' }
-    this.gateway = new NodeGateway(nodes.control, { modelURL, modelKey, model,
+    this.gateway = new NodeGateway(nodes.control, { modelURL, modelKey, model, modelProvider,
       resolveCapability: token => nodes.resolveJob(token), authorizeAssignment: (c, entry) => nodes.assignment(c, entry),
       completeAssignment: (entry, turn) => nodes.complete(entry, turn), chargeModel: (entry, max) => nodes.chargeModel(entry, max) })
   }

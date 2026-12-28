@@ -64,23 +64,30 @@ test('a worker with unfinished or queued work cannot be removed; retirement reta
 })
 
 test('configuration applies at the next wake in a new session while retaining the same thread and its files', async t => {
-  const e = setup(t), agents = new Map(), prompts = [], installed = []
+  const e = setup(t), agents = new Map(), prompts = [], selected = new Map()
   const ctx = { logger: { warn() {} }, agents: { get: id => agents.get(id) }, get: () => undefined }
-  const driver = new Driver(ctx, e.store, c => c, { installModelSelection: (_ctx, value) => installed.push(value.current) })
+  const driver = new Driver(ctx, e.store, c => c)
   driver.controller = {
-    async create(request) { const agent = { id: request.sessionId, session: { id: request.sessionId }, ctx: { on() { return () => {} }, systemPrompt: { section: p => prompts.push(p.text) } } };agents.set(agent.id, agent);return { sessionId: agent.id } },
+    async create(request) {
+      const agent = { id: request.sessionId, session: { id: request.sessionId, requestHeader: () => undefined },
+        model: { current: () => selected.get(request.sessionId), select: value => selected.set(request.sessionId, value) },
+        ctx: { on() { return () => {} }, systemPrompt: { section: p => prompts.push(p.text) } } }
+      agents.set(agent.id, agent);return { sessionId: agent.id }
+    },
     async resolveAgent(id) { return { agent: agents.get(id) } },
   }
+  e.driver.syncConfiguredModels = (projectId, key) => driver.syncConfiguredModels(projectId, key)
   const thread = e.project.threads.get(e.actions.openThread(e.project, { title: '测试配置', brief: '继续', assignee: '工程师' }).threadId)
   const first = await driver.ensureAgent(e.project, workerKey(thread.id));driver.registerScoped(first.agent)
   const members = e.members().map(m => m.id === 'engineer' ? { ...m, persona: '只负责校验', modelSelection: selection } : m)
   await e.configure({ instructions: '新说明', members })
   assert.equal(prompts.length, 1, 'current turn retains its frozen prompt')
+  assert.deepEqual(selected.get(first.agent.id), selection, 'a live member picks up its configured model for the next step')
   const next = await driver.ensureAgent(e.project, workerKey(thread.id));driver.registerScoped(next.agent)
   assert.notEqual(next.agent.id, first.agent.id);assert.equal(next.continuity, true)
   assert.equal(e.project.threads.size, 1)
   assert.match(prompts[1], /新说明/);assert.match(prompts[1], /只负责校验/)
-  assert.deepEqual(installed.at(-1), selection)
+  assert.deepEqual(selected.get(next.agent.id), selection)
   assert.equal(e.store.bySession(first.agent.id), undefined)
   assert.equal((await driver.ensureAgent(e.project, workerKey(thread.id))).agent.id, next.agent.id)
 })
@@ -139,32 +146,46 @@ test('a project without a folder works apart from its own log; one that already 
 // because the configured model overrides the conversation's own pick on every request. A pick in the menu now becomes
 // the task's or the assistant's model, with the reasoning level picked with it.
 test("a model picked in a conversation's own menu becomes its task's or assistant's model, reasoning level included", async t => {
-  const e = setup(t), agents = new Map(), installed = []
+  const e = setup(t), agents = new Map(), selected = new Map()
   // A reasoning level is a model setting the settings page can save back; a token in the same place still is not (above).
   await e.configure({ members: e.members().map(m => m.id === 'engineer' ? { ...m, modelSelection: { ...selection, reasoningEffort: 'high' } } : m) })
   assert.equal(e.project.members.find(m => m.id === 'engineer').modelSelection.reasoningEffort, 'high')
   const ctx = { logger: { warn() {} }, agents: { get: id => agents.get(id) }, get: () => undefined }
-  const driver = new Driver(ctx, e.store, c => c, { installModelSelection: (_ctx, value) => installed.push(value) })
+  const driver = new Driver(ctx, e.store, c => c)
   driver.controller = {
-    async create(request) { const agent = { id: request.sessionId, session: { id: request.sessionId }, ctx: { on() { return () => {} }, systemPrompt: { section() {} } } };agents.set(agent.id, agent);return { sessionId: agent.id } },
+    async create(request) {
+      const agent = { id: request.sessionId, session: { id: request.sessionId, requestHeader: () => undefined },
+        model: { current: () => selected.get(request.sessionId), select: value => selected.set(request.sessionId, value) },
+        ctx: { on() { return () => {} }, systemPrompt: { section() {} } } }
+      agents.set(agent.id, agent);return { sessionId: agent.id }
+    },
     async resolveAgent(id) { return { agent: agents.get(id) } },
   }
+  e.driver.syncConfiguredModels = (projectId, key) => driver.syncConfiguredModels(projectId, key)
+  e.driver.modelCatalog = async () => ({ groups: [{ id: 'kth', models: [{ id: selection.model }] }, { id: 'anthropic', models: [{ id: 'claude-opus-5-5' }] }] })
   const thread = e.project.threads.get(e.actions.openThread(e.project, { title: '换模型', brief: '试一下', assignee: '工程师' }).threadId)
   const task = await driver.ensureAgent(e.project, workerKey(thread.id));driver.registerScoped(task.agent)
-  const taskSelection = installed.at(-1)
-  assert.deepEqual(taskSelection.current, { ...selection, reasoningEffort: 'high' }, "before any pick, the member's model with its level")
+  assert.deepEqual(task.agent.model.current(), { ...selection, reasoningEffort: 'high' }, "before any pick, the member's model with its level")
   const pick = { provider: 'codex-quota', model: 'gpt-6.2-sol', reasoningEffort: 'xhigh' }
+  // DSH records an owner menu pick on the Agent; the plugin copies it into the task's durable configuration.
+  task.agent.model.select(pick)
   assert.equal(driver.adoptSessionPick(task.agent.id, pick), true)
   assert.deepEqual(e.project.threads.get(thread.id).modelSelection, pick, "the task's own model")
-  assert.deepEqual(taskSelection.current, pick, 'the next request goes to the pick, at the picked level')
+  assert.deepEqual(task.agent.model.current(), pick, 'the next request goes to the pick, at the picked level')
   assert.equal(driver.adoptSessionPick(task.agent.id, { ...pick }), false, 'the same pick again records nothing')
   const chat = await driver.ensureAgent(e.project, 'coordinator');driver.registerScoped(chat.agent)
+  chat.agent.model.select({ provider: 'google', model: 'gemini-4-neon' })
   assert.equal(driver.adoptSessionPick(chat.agent.id, { provider: 'google', model: 'gemini-4-neon' }), true)
   assert.deepEqual(e.project.members.find(m => m.id === 'coordinator').modelSelection, { provider: 'google', model: 'gemini-4-neon' }, "the project assistant's model")
-  assert.deepEqual(installed.at(-1).current, { provider: 'google', model: 'gemini-4-neon' }, 'no level picked, none sent')
+  assert.deepEqual(chat.agent.model.current(), { provider: 'google', model: 'gemini-4-neon' }, 'no level picked, none sent')
+  // A later settings change drives the live Agent directly through agent.model.select.
+  await e.actions.setTaskModel({ projectId: e.project.id, threadId: thread.id, provider: 'anthropic', model: 'claude-opus-5-5' })
+  assert.deepEqual(task.agent.model.current(), { provider: 'anthropic', model: 'claude-opus-5-5' })
+  await e.actions.setTaskModel({ projectId: e.project.id, threadId: thread.id, model: 'default' })
+  assert.deepEqual(task.agent.model.current(), { ...selection, reasoningEffort: 'high' }, 'default goes back to the member model')
   assert.equal(driver.adoptSessionPick('a-conversation-of-no-project', pick), false, 'a conversation that is not ours is left alone')
   assert.equal(driver.adoptSessionPick(task.agent.id, { provider: '', model: 'x' }), false)
   const replay = new ProjectStore(e.directory, { warn() {} });replay.load()
-  assert.deepEqual(replay.get(e.project.id).threads.get(thread.id).modelSelection, pick, 'kept across a reload')
+  assert.deepEqual(replay.get(e.project.id).members.find(m => m.id === 'engineer').modelSelection, { ...selection, reasoningEffort: 'high' }, 'kept across a reload')
 })
 

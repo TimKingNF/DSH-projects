@@ -204,6 +204,7 @@ export class Actions {
     }
     const keys = [...project.threads.values()].filter(t => !t.resolved && t.state !== 'done').map(t => workerKey(t.id))
     const event = this.commit(project.id, { type: 'project.configured', name: title, instructions, members, by: { kind: 'human', id: 'owner' }, to: ['coordinator', MIRA, ...keys] }, 'configuration')
+    this.driver.syncConfiguredModels?.(project.id)
     return { ok: true, configRevision: event.seq }
   }
 
@@ -291,6 +292,7 @@ export class Actions {
     const before = thread.modelSelection ?? null
     if (before?.provider === selection?.provider && before?.model === selection?.model) return { ok: true, unchanged: true, modelSelection: before }
     this.store.append(projectId, { type: 'thread.model', threadId, modelSelection: selection, by: { kind: 'human', id: 'owner' } })
+    this.driver.syncConfiguredModels?.(projectId, workerKey(threadId))
     return { ok: true, modelSelection: selection }
   }
 

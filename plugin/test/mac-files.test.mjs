@@ -563,7 +563,7 @@ test('when the assistant tries her own read on a file of the computer, she is po
   const { base, put } = folder(t, 'mira-attachments-')
   const attachments = join(base, 'attachments'), mine = put('attachments/v1/files/note.md', '# 附件'), other = put('elsewhere.txt', 'x')
   let guard
-  const tools = { schemas: () => [{ name: 'hub_search' }, { name: 'hub_mac_files' }, { name: 'read' }, { name: 'bash' }], presentAs: () => {}, restrict: () => {}, guard: fn => { guard = fn } }
+  const tools = { getAll: () => ['hub_search', 'hub_mac_files', 'read', 'bash'].map(name => ({ name })), restrict: () => {}, guard: fn => { guard = fn } }
   restrictPersonalAgent({ ctx: { tools } }, new Set(['hub_search', 'hub_mac_files']), attachments)
   assert.equal(guard({ name: 'read', arguments: { file_path: mine } }), undefined)
   assert.equal(guard({ name: 'hub_mac_files', arguments: { op: 'roots' } }), undefined)

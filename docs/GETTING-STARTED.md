@@ -8,7 +8,7 @@
 
 | 必须 | 说明 |
 | --- | --- |
-| DeepSeek Harness 0.2.x | DSH-projects 是它的一个插件，用的是它的 Web profile。没装过的话：`npm install -g @deepseek-ai/dsh`。在 0.2.1 上测过。 |
+| DeepSeek Harness 0.3.0-rc.5 或 0.4.0-rc.1 | DSH-projects 是它的一个插件，用的是它的 Web profile。没装过的话：`npm install -g @deepseek-ai/dsh`。在 0.3.0-rc.5 和 0.4.0-rc.1 上测过。 |
 | Node 24 以上 | 跑插件和单测。 |
 
 可选：

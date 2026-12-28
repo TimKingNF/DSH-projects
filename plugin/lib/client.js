@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
 		var exports = module.exports;
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 		const React = require("react");
-		const P = require("@deepseek-ai/dsh-client-ui-primitives");
+		const P = require("@deepseek-ai/dsh-client-ui-primitives/client");
 		const h = React.createElement;
 		const { useState, useEffect, useLayoutEffect, useSyncExternalStore, useRef, useMemo, useCallback } = React;
 
@@ -1567,7 +1567,7 @@ window.__ModuleLoader__.load({
 			const d = node.data || {}, Chip = P.ReferenceChip;
 			if (!Chip) return h("span", { className: "mp-mention" }, raw);
 			if (d.kind === "project") return h(Chip, { appearance: "folder", label: d.label, title: `项目，${d.label}`, ...(interactive && d.projectId ? { onActivate: () => { openProject(d.projectId); } } : {}) });
-			return h(Chip, { label: "@" + d.label, title: d.projectName ? `${d.label}，${d.projectName}` : d.label });
+			return h(Chip, { appearance: "session", label: "@" + d.label, title: d.projectName ? `${d.label}，${d.projectName}` : d.label });
 		}
 
 		/** Projects, agents and Mira's session, fetched for the @ menu and kept for a few seconds. */
@@ -1965,7 +1965,7 @@ window.__ModuleLoader__.load({
 		// its own right-panel tabs, the goal strip above the composer, and cards for its tools inside the conversation.
 
 		/** Host services captured at apply time; null until the DSH shell provides them. */
-		const shell = { workspace: null, sidebar: null, sessions: null, showNav: null, showNative: null };
+		const shell = { workspace: null, sidebar: null, sessions: null };
 		const TASK_TAB_ID = "mira-projects.task", TASK_TAB_KIND = "mira-projects-task";
 		const CHANGES_TAB_ID = "mira-projects.changes", CHANGES_TAB_KIND = "mira-projects-changes";
 		const AGENTS_TAB_ID = "mira-projects.agents", AGENTS_TAB_KIND = "mira-projects-agents";
@@ -5702,7 +5702,7 @@ html[data-theme="dark"],html.dark{--rx-gray-1:#111111;--rx-gray-2:#191919;--rx-g
 .mp4-shot-q{flex:none;margin-right:4px}.mp4-shot-alt{all:unset;box-sizing:border-box;cursor:pointer;min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px;height:22px;line-height:24px;border:.5px solid var(--mp4-hair2);border-radius:8px;color:var(--mp4-fg);background:var(--mp4-bg);transition:background 250ms ease-out}.mp4-shot-alt:hover{background:var(--mp4-hover)}.mp4-shot-alt:focus-visible{outline:2px solid var(--mp4-fg3);outline-offset:1px}.mp4-dock-note .mp4-dock-x{margin-left:auto}.mp4-dock-note-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mp4-dock-note .mp4-mem-link{flex:none}
 .mp4-dock-sugs{padding:12px max(var(--dsh-composer-side-clearance,16px),calc((100% - var(--dsh-composer-card-max-width,712px))/2)) 8px;background:linear-gradient(to bottom,transparent,var(--mp4-bg) 12px)}
 /* 2026-12-11: one row that scrolls sideways, so the suggestions never stack four high over the last reply */
-.mp4-sugs.mp4-dock-sugs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}.mp4-dock-sugs::-webkit-scrollbar{display:none}.mp4-dock-sugs .mp4-sug{flex:none;white-space:nowrap}
+.mp4-sugs.mp4-dock-sugs{flex:none;align-items:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}.mp4-dock-sugs::-webkit-scrollbar{display:none}.mp4-dock-sugs .mp4-sug{flex:none;white-space:nowrap}
 .mp4-dock-sugs .mp4-sug{background:var(--mp4-bg)}.mp4-dock-sugs .mp4-sug:hover{background:linear-gradient(var(--mp4-hover),var(--mp4-hover)),var(--mp4-bg)}
 .mp4-sug{all:unset;box-sizing:border-box;cursor:pointer;font-size:14px;line-height:24px;padding:4px 12px;border-radius:var(--mp4-r-ctl);border:.5px solid var(--mp4-hair2);color:var(--mp4-fg)}.mp4-sug:hover{background:var(--mp4-hover)}.mp4-sug:disabled{opacity:.5;cursor:default}.mp4-sug-on{border-color:var(--mp4-fg2);background:var(--mp4-fill);font-weight:500}
 .mp4-link-btn{all:unset;cursor:pointer;font-size:14px;color:var(--mp4-fg2);padding:4px 0;align-self:flex-start;line-height:24px}.mp4-link-btn:hover{color:var(--mp4-fg);text-decoration:underline}
@@ -6374,14 +6374,8 @@ button.mp-lead{cursor:pointer}button.mp-lead:hover{color:var(--dsw-alias-label-s
 				document.addEventListener("keydown", onKey, true);
 				return () => document.removeEventListener("keydown", onKey, true);
 			}, "mira-projects: summon key");
-			// The left column answers "where": projects and the latest few things. DSH's own list is one click away.
-			ctx.effect(() => ctx.slots.inject("sidebar.workspaces", () => {
-				let dispose = null;
-				shell.showNav = () => { if (!dispose) dispose = ctx.slots.register({ name: "sidebar.workspaces", priority: -10 }, WorkspaceProjects); };
-				shell.showNative = () => { dispose?.(); dispose = null; };
-				shell.showNav();
-				return () => { shell.showNative(); shell.showNav = null; shell.showNative = null; };
-			}), "mira-projects: left column");
+			// Keep DSH's native workspace and session list in `sidebar.workspaces`. Projects and the personal
+			// assistant stay reachable from their `sidebar.panellist` entries below; never shadow the single slot.
 
 			ctx.effect(() => ctx.slots.inject("main", () => {
 				const dispose = ctx.slots.register({ name: "main", key: PANEL_ID, locale: NS }, ProjectsPage);
@@ -6402,8 +6396,7 @@ button.mp-lead{cursor:pointer}button.mp-lead:hover{color:var(--dsw-alias-label-s
 				window.addEventListener("popstate", restore); window.addEventListener("hashchange", restore);window.addEventListener("mira-projects:navigate", restore);window.addEventListener("mira-personal:navigate", restore);window.addEventListener("mira-projects:create", create);
 				const off = ctx.layout.panelInfo.subscribe(() => {
 					const active = ctx.layout.panelInfo.getSnapshot().activePanelId;
-					if (active === HOME_ID || active === PANEL_ID) shell.showNav?.();
-					if (active === HOME_ID && (!isHomeRoute() || homeIsFallbackOnly())) { openMira();return; }
+						if (active === HOME_ID && (!isHomeRoute() || homeIsFallbackOnly())) { openMira();return; }
 					// 「项目」 opens the index of every project.
 					if (active === PANEL_ID && !readRoute() && !isIndexRoute() && window.location.hash !== "#mira-projects-new") { navigateIndex();return; }
 					if ((active !== PANEL_ID && (readRoute() || isIndexRoute())) || (active !== HOME_ID && isHomeRoute()) || (active !== PANEL_ID && window.location.hash === "#mira-projects-new")) {

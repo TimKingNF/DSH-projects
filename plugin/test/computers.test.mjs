@@ -1081,7 +1081,7 @@ test('the whole home folder is only to look at: no hidden folders, no program da
 
 /** A home folder with keys, tools and work in it. */
 function fakeHome(t) {
-  const root = realpathSync(mkdtempSync(join(homedir(), '.dshc-test-'))), home = join(root, 'home'), base = join(home, 'DSH-projects', 'one')
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'dshc-test-'))), home = join(root, 'home'), base = join(home, 'DSH-projects', 'one')
   t.after(() => rmSync(root, { recursive: true, force: true }))
   for (const dir of ['.ssh', '.config/gh', '.config/git', '.local/bin', '.local/state', 'Documents', 'Library/Keychains', 'Library/Caches/pip', 'work/a', 'work/b', 'DSH-projects/two']) mkdirSync(join(home, dir), { recursive: true })
   mkdirSync(base, { recursive: true })

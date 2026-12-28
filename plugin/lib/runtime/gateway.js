@@ -6,6 +6,7 @@ import { RuntimeError } from './postgres.js'
 import { once } from 'node:events'
 import { FileError } from '../files.js'
 import { DeviceError } from '../devices.js'
+import { opencodeSessionHeaders } from '../opencode.js'
 
 const MAX_BODY = 2 * 1024 * 1024
 const bad = (code, message) => { throw new RuntimeError(code, message) }
@@ -30,9 +31,9 @@ function turnValue(value) {
 }
 
 export class NodeGateway {
-  constructor(control, { modelURL, modelKey, model, leaseMs = 30000, maxModelCalls = 32, resolveCapability, authorizeAssignment, completeAssignment, chargeModel } = {}) {
+  constructor(control, { modelURL, modelKey, model, modelProvider, leaseMs = 30000, maxModelCalls = 32, resolveCapability, authorizeAssignment, completeAssignment, chargeModel } = {}) {
     this.control = control;this.runtime = control.runtime
-    this.modelURL = modelURL;this.modelKey = modelKey;this.model = model
+    this.modelURL = modelURL;this.modelKey = modelKey;this.model = model;this.modelProvider = modelProvider
     this.leaseMs = leaseMs;this.maxModelCalls = maxModelCalls;this.capabilities = new Map()
     this.resolveCapability = resolveCapability;this.authorizeAssignment = authorizeAssignment;this.completeAssignment = completeAssignment;this.chargeModel = chargeModel
   }
@@ -131,7 +132,9 @@ export class NodeGateway {
     const timeout = setTimeout(() => controller.abort(), 180000)
     res.on('close', () => { if (!res.writableEnded) controller.abort() })
     try {
-      const upstream = await fetch(this.modelURL, { method: 'POST', redirect: 'error', headers: { authorization: 'Bearer ' + this.modelKey, 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: controller.signal })
+      const headers = { authorization: 'Bearer ' + this.modelKey, 'content-type': 'application/json',
+        ...opencodeSessionHeaders({ provider: this.modelProvider, url: this.modelURL, sessionId: entry.sessionId }) }
+      const upstream = await fetch(this.modelURL, { method: 'POST', redirect: 'error', headers, body: JSON.stringify(payload), signal: controller.signal })
       if (!upstream.ok) {
         await upstream.body?.cancel()
         json(res, upstream.status === 429 ? 429 : 502, { error: { message: '模型出口暂未完成请求', type: 'upstream_error' } })

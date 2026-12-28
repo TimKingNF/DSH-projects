@@ -29,9 +29,10 @@ function setup(t) {
   // A DSH agent as far as masking goes: the tools it would be offered (DSH's own among them) and its restrictions.
   const agent = id => {
     const masks = []
-    return { id, masks, ctx: { tools: { schemas: () => [...plugin.map(t => ({ name: t.name })), { name: 'bash' }, { name: 'web_search' }], restrict: filter => { masks.push(filter) } } } }
+    const all = [...plugin.map(t => ({ name: t.name })), { name: 'bash' }, { name: 'web_search' }]
+    return { id, masks, all, ctx: { tools: { restrict: filter => { masks.push(filter) } } } }
   }
-  const offered = a => new Set(a.ctx.tools.schemas().map(s => s.name).filter(name => !a.masks.some(m => m.deny?.includes(name))))
+  const offered = a => new Set(a.all.map(s => s.name).filter(name => !a.masks.some(m => m.deny?.includes(name))))
   return { store, plugin, projectTools, hubTools, agent, offered }
 }
 
@@ -56,8 +57,15 @@ test('a project Session is offered only its own role\'s plugin tools: never Mira
   assert.ok(!f.projectTools.some(x => x.definition.name === 'add_member'))
 })
 
-test('masking names only tools the Session was offered, and does nothing when none are foreign', t => {
+test('masking names only the plugin roster and leaves DSH tools untouched, even before they are offered', t => {
   const f = setup(t)
-  const bare = { id: 's-worker', ctx: { tools: { schemas: () => [{ name: 'bash' }], restrict: () => { throw Error('nothing to mask') } } } }
-  assert.doesNotThrow(() => maskPluginTools(bare, f.plugin), 'a tool DSH did not offer is never named (DSH rejects unknown names)')
+  const a = f.agent('s-worker');maskPluginTools(a, f.plugin)
+  const denied = a.masks.flatMap(m => m.deny ?? [])
+  assert.ok(denied.length > 0)
+  assert.ok(denied.every(name => f.plugin.some(t => t.name === name)), 'bash and web_search are never named')
+  let bareMask
+  const bare = { id: 's-other', ctx: { tools: { restrict: filter => { bareMask = filter } } } }
+  assert.doesNotThrow(() => maskPluginTools(bare, f.plugin))
+  assert.ok(bareMask.deny.every(name => f.plugin.some(t => t.name === name)))
+  assert.ok(bareMask.deny.includes('hub_search'), 'DSH 0.3 accepts a deny name before anything offers it')
 })

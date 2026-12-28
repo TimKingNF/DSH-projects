@@ -146,14 +146,20 @@ test('Mira moves an assistant to a model DSH offers on the owner\'s words, keepi
 test('a running session follows its member\'s model from the next step; with none configured DSH keeps its own', async t => {
   const f = fixture(t)
   let selection
-  const driver = new Driver({ logger: { warn() {} } }, f.store, c => c, { installModelSelection: (_ctx, value) => { selection = value } })
+  const agents = new Map()
+  const ctx = { logger: { warn() {} }, agents, get: name => name === 'agentDefaultModel' ? { currentSelection: () => ({ provider: 'ds', model: 'flash' }) } : undefined }
+  const driver = new Driver(ctx, f.store, c => c)
+  const agent = { id: 's-task', ctx: { on: () => () => {}, systemPrompt: { section() {} } }, session: { requestHeader: () => undefined },
+    model: { current: () => selection, select: value => { selection = value } } }
+  agents.set(agent.id, agent)
   f.store.append(f.projectId, { type: 'session.bound', key: workerKey(f.threadId), sessionId: 's-task', assignee: 'engineer' })
-  driver.registerScoped({ id: 's-task', ctx: { on: () => () => {}, systemPrompt: { section() {} } }, session: { requestHeader: () => undefined } })
-  assert.equal(selection.current, undefined)
+  driver.registerScoped(agent)
+  assert.equal(selection, undefined, 'no configured model leaves the session on its own')
+  f.personal.projectActions.driver.syncConfiguredModels = (projectId, key) => driver.syncConfiguredModels(projectId, key)
   await f.personal.setModel({ projectId: f.projectId, member: '工程师', model: 'pro' })
-  assert.deepEqual(selection.current, { provider: 'ds', model: 'pro' })
+  assert.deepEqual(selection, { provider: 'ds', model: 'pro' })
   await f.personal.setModel({ projectId: f.projectId, member: '工程师', model: 'default' })
-  assert.equal(selection.current, undefined)
+  assert.deepEqual(selection, { provider: 'ds', model: 'flash' }, 'clearing the choice returns the live session to DSH\'s current default')
 })
 
 test('a task session is titled with the task alone; one still titled 项目 · 任务 · 成员 is shortened when it comes up, the owner\'s own title stays', t => {

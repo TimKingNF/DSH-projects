@@ -43,12 +43,11 @@ if (hello.repository) {
 }
 writeFileSync(profile + '/package.json', JSON.stringify({ name: 'mira-container-node-profile', private: true, type: 'module',
   dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-mira-projects'] } },
-  dependencies: { '@deepseek-ai/dsh-base': '0.2.1-rc.5', '@deepseek-ai/dsh-web-app': '0.2.1-rc.5', 'dsh-mira-projects': 'file:/opt/mira/plugin' } }))
+  dependencies: { '@deepseek-ai/dsh-base': '0.3.0-rc.5', '@deepseek-ai/dsh-web-app': '0.3.0-rc.5', 'dsh-mira-projects': 'file:/opt/mira/plugin' } }))
 if (!existsSync(profile + '/node_modules')) symlinkSync('/opt/dsh/node_modules', profile + '/node_modules')
 writeFileSync(profile + '/cordis.patch.yml', JSON.stringify([
   { id: 'mira-projects', config: { runtime: 'container-node' } },
   { id: 'hmr', disabled: true },
-  { id: 'tool-working-directory', disabled: true },
   { id: 'llm-pi-ai', config: { providers: { node: { apiKeyEnv: 'MIRA_NODE_CAPABILITY', api: 'openai-completions', baseURL: 'http://127.0.0.1:18400/v1',
     compat: { supportsDeveloperRole: false, maxTokensField: 'max_tokens' }, models: [{ id: hello.model, contextWindow: 262144, maxTokens: 16384 }] } } } },
   { id: 'agent-default-model', config: { provider: 'node', model: hello.model } },

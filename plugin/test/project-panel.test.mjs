@@ -73,7 +73,7 @@ test("the owner can rename a task; an empty or overlong name is refused", t => {
 })
 
 test("the new panel keeps to the design rules: fonts 14/16, no stacked suggestions", () => {
-  assert.match(source, /\.mp4-sugs\.mp4-dock-sugs\{flex-wrap:nowrap;overflow-x:auto/)
+  assert.match(source, /\.mp4-sugs\.mp4-dock-sugs\{flex:none;align-items:center;flex-wrap:nowrap;overflow-x:auto/)
   assert.match(source, /h\(RecentFiles, \{ project, sessionId, folded, toggle, seen, markSeen \}\)/)
   assert.match(source, /`\$\{g\.label\} · \$\{g\.items\.length\}`/)
 })
